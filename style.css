@@ -1,0 +1,623 @@
+@font-face {
+  font-family: "Noto Sans JP";
+  src: url("_NotoSansJP-VF.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: "Noto Serif JP";
+  src: url("_NotoSerifJP-VF.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 900;
+}
+
+@font-face {
+  font-family: "KanjiStrokeOrders";
+  src: url("_KanjiStrokeOrders_v4.005.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+}
+
+/* ============================================================
+   QUICK CUSTOMIZATION
+   Change anything in this block to restyle the card.
+   The night-mode block further below overrides the colors only.
+   ============================================================ */
+:root {
+  /* --- colors (light mode) --- */
+  --bg: #fbfbfc;              /* page + card background */
+  --fg: #1f1f23;              /* main text */
+  --muted: #8a8a93;           /* faded / secondary text */
+  --border: #d9d9e0;          /* dividers, badge outlines */
+  --elevated: #f2f2f5;        /* raised surfaces (frequency badge) */
+  --highlight: #e03c3c;       /* accent: target word in the sentence */
+  --xref: #e03c3c;            /* accent: "see also" cross-reference text */
+  --highlight-bg: rgba(224, 60, 60, 0.12); /* subtle accent tint */
+  --heiban: #1a90c8;          /* pitch graph: heiban */
+  --atamadaka: #e03a45;       /* pitch graph: atamadaka */
+  --nakadaka: #e06a1a;        /* pitch graph: nakadaka */
+  --odaka: #4fa83a;           /* pitch graph: odaka */
+
+  /* --- fonts --- */
+  --font-serif: "Noto Serif JP", serif;
+  --font-sans: "Noto Sans JP", sans-serif;
+
+  /* --- font sizes --- */
+  --size-word: 5.0rem;            /* the kanji at the top of the card */
+  --size-word-furi: 1.8rem;       /* furigana above the kanji */
+  --size-word-furi-lh: 2.2rem;    /* furigana line-height */
+  --size-front-sentence: 2.8rem;  /* sentence revealed on hover (front) */
+  --size-back-sentence: 2.8rem;   /* sentence on the back */
+  --size-front-sentence-mobile: 1.85rem; /* front sentence on phones (<=640px) */
+  --size-back-sentence-mobile: 1.85rem;  /* back sentence on phones (<=640px) */
+  --size-sentence-furi: 0.6em;    /* sentence furigana (shown on hover) */
+  --size-pitch: 2.0rem;           /* pitch accent graph */
+  --size-definition: 1.2rem;      /* the definition block */
+  --size-pos: 0.92rem;            /* part of speech: noun / 5-dan / ... */
+  --size-note: 1rem;              /* usage notes */
+  --size-xref: 1rem;              /* "see also" dropdown definition */
+  --size-xref-summary: 1.2rem;    /* the "see also" button (clickable word) */
+  --size-footer: 0.9rem;          /* source label */
+  --size-freq: 0.88rem;           /* frequency badge */
+
+  /* --- layout --- */
+  --definition-max-width: 640px;  /* definition column width */
+  --sentence-max-width: 1120px;   /* sentence column width */
+  --picture-max-width: 560px;     /* screenshot width cap */
+  --picture-max-height: 340px;    /* screenshot height cap */
+}
+
+/* night mode: colors only */
+:root.nightMode,
+html.nightMode,
+body.nightMode,
+.nightMode {
+  --bg: #1a1a1e;
+  --fg: #e9e9ee;
+  --muted: #8f8f9a;
+  --border: #3a3a44;
+  --elevated: #24242a;
+  --highlight: #fd5c5c;
+  --xref: #fd5c5c;
+  --highlight-bg: rgba(253, 92, 92, 0.15);
+  --heiban: #39bae6;
+  --atamadaka: #ec464f;
+  --nakadaka: #ff8f40;
+  --odaka: #6cbf43;
+}
+
+/* body background propagates to the whole canvas when html is transparent,
+   so the area outside the card matches too (Anki sets a 20px body margin) */
+html {
+  background-color: transparent !important;
+  /* keep the scrollbar gutter reserved on both sides so the card content
+     doesn't shift horizontally when the taller back view gains a scrollbar */
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+body {
+  background-color: var(--bg) !important;
+  color: var(--fg);
+  font-family: var(--font-serif);
+}
+
+.card {
+  background: var(--bg);
+  color: var(--fg);
+  padding: 1.25rem 1rem;
+  text-align: center;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.quote {
+  color: var(--muted);
+}
+
+/* ------- hybrid word / sentence (front, click to reveal) ------- */
+.hybrid-toggle {
+  display: none;
+}
+
+.hybrid {
+  display: block;
+  cursor: pointer;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.hybrid-word,
+.display-word {
+  display: block;
+  font-size: var(--size-word);
+  line-height: 1.2;
+}
+
+.display-word {
+  padding: 0.5rem 0;
+}
+
+/* furigana above each kanji (rendered by the built-in furigana filter) */
+.display-word ruby rt,
+.hybrid-word ruby rt {
+  font-size: var(--size-word-furi);
+  line-height: var(--size-word-furi-lh);
+  color: var(--muted);
+  font-weight: normal;
+}
+
+/* front card: same furigana structure but the reading stays hidden,
+   so the kanji stays in the exact same position on flip */
+.hybrid-word ruby rt {
+  visibility: hidden;
+}
+
+/* clicking the word reveals the divider + the sentence below it (the word
+   itself stays visible); clicking again hides them. The divider reuses the
+   back card's .divider styling so the line looks identical. */
+.hybrid-divider {
+  display: none;
+}
+
+.hybrid-sentence {
+  display: none;
+  font-size: var(--size-front-sentence);
+  line-height: 1.5;
+  max-width: min(var(--sentence-max-width), 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.hybrid-toggle:checked + .hybrid .hybrid-divider,
+.hybrid-toggle:checked + .hybrid .hybrid-sentence {
+  display: block;
+}
+
+/* target word inside a sentence: uses the accent color */
+.highlight-bold b {
+  color: var(--highlight);
+  font-weight: 600;
+}
+
+/* ------- divider ------- */
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.4rem 0;
+}
+
+/* ------- audio triggers (word + sentence) ------- */
+.display-word.clickable,
+.back-sentence.clickable {
+  cursor: pointer;
+}
+
+.display-word.tappable,
+.back-sentence.tappable {
+  touch-action: manipulation;
+}
+
+/* kanji hover tooltips (see _miningKanjiHover.js) */
+.kanjiHoverTarget {
+  cursor: pointer;
+}
+
+.kanji-hover-div .kh-stroke-block {
+  margin-top: 0.45rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.kanji-hover-div .kh-stroke-order {
+  margin-top: 0.05em;
+  font-family: "KanjiStrokeOrders", sans-serif;
+  font-size: 130pt;
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* ------- visual pitch accent (Example 2-style overline) ------- */
+.pitch-graph {
+  margin-top: 0.5rem;
+  font-size: var(--size-pitch);
+  line-height: 1.5;
+  color: var(--fg);
+}
+
+.pitch-item {
+  display: inline;
+}
+
+.pitch-low,
+.pitch-high,
+.pitch-to-drop {
+  position: relative;
+}
+
+.pitch-char {
+  color: var(--fg);
+}
+
+.pitch-high > .pitch-line {
+  display: block;
+  position: absolute;
+  top: 0.1em;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top-width: 0.1em;
+  border-top-style: solid;
+}
+
+.pitch-to-drop {
+  padding-right: 0.1em;
+  margin-right: 0.1em;
+}
+
+.pitch-to-drop > .pitch-line {
+  display: block;
+  position: absolute;
+  top: 0.1em;
+  left: 0;
+  right: 0;
+  border-top-width: 0.1em;
+  border-top-style: solid;
+  right: -0.1em;
+  height: 0.4em;
+  border-right-width: 0.1em;
+  border-right-style: solid;
+}
+
+/* pitch type colors: apply to the overline only (chars stay default) */
+.pitch-graph.heiban { color: var(--heiban); }
+.pitch-graph.atamadaka { color: var(--atamadaka); }
+.pitch-graph.nakadaka { color: var(--nakadaka); }
+.pitch-graph.odaka { color: var(--odaka); }
+
+.replay-button {
+  display: block;
+}
+
+.replay-button svg {
+  width: 1.15em;
+  height: auto;
+}
+
+/* ------- screenshot ------- */
+.picture {
+  margin-top: 1.5rem;
+}
+
+.picture img {
+  max-width: min(var(--picture-max-width), 100%);
+  max-height: var(--picture-max-height);
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.25);
+}
+
+.picture img.clickable {
+  cursor: pointer;
+}
+
+/* fullscreen image overlay */
+.img-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.88);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+  cursor: pointer;
+}
+.img-modal.open {
+  display: flex;
+  animation: img-modal-fade 0.18s ease;
+}
+.img-modal.open img {
+  animation: img-modal-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.img-modal img {
+  max-width: 100vw;
+  max-height: 100vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
+}
+@keyframes img-modal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes img-modal-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ------- back sentence (shown under the screenshot) ------- */
+.back-sentence {
+  font-size: var(--size-back-sentence);
+  line-height: 1.6;
+  margin-top: 1.5rem;
+  max-width: min(var(--sentence-max-width), 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* sentence furigana is hidden by default */
+.back-sentence ruby rt {
+  font-size: var(--size-sentence-furi);
+  color: var(--muted);
+  font-weight: normal;
+  visibility: hidden;
+}
+
+/* desktop: furigana appears on hover */
+@media (hover: hover) {
+  .back-sentence:hover ruby rt {
+    visibility: visible;
+  }
+}
+
+/* mobile: furigana toggles on tap (.furi-on toggled by the card JS) */
+.back-sentence.furi-on ruby rt {
+  visibility: visible;
+}
+
+/* touch devices: keep taps/scrolling native but disable double-tap zoom and
+   long-press text selection so tap/double-tap drive the card interactions */
+.display-word,
+.back-sentence,
+.kanjiHoverTarget {
+  touch-action: manipulation;
+}
+
+/* ------- definition ------- */
+.definition {
+  display: block;
+  text-align: left;
+  max-width: min(var(--definition-max-width), 100%);
+  margin: 1.5rem auto 0;
+  font-family: var(--font-sans);
+  font-size: var(--size-definition);
+  line-height: 1.7;
+}
+
+/* The Definition field is expected to be the glossary output from
+   yomitan/jp-mining-glossary.handlebars: inline styles stripped, semantic
+   data-sc-* hooks kept. The card's JS (back.html tidyDefinition) additionally
+   turns "see also" cross-references into <details class="xref"> and adds the
+   circled sense numbers, so existing rich-format notes render the same way.
+   These rules hide the noisy sections and lay the rest out. Adjust or delete.
+   - [data-sc-code]                part of speech (noun, 5-dan, ...): faded,
+                                   one line, left-aligned with the sense numbers
+   - ul[lang="ja"] > li > ol       the numbered sense groups (circled ①②③)
+   - ul[data-sc-content="glossary"]  the senses, joined with ・ on one line
+   - [data-sc-content="sense-note"] inline usage notes (small, faded)
+   - details.xref                  "see also" cross-reference (word + dropdown)
+   - [data-sc-content="example-sentence"] / "forms" / "attribution"  hidden
+   - .dict-group__tag-list         the "★ / priority / dictionary" tags (hidden)
+*/
+.definition [data-sc-content="example-sentence"],
+.definition [data-sc-content="forms"],
+.definition [data-sc-content="attribution"],
+.definition .dict-group__tag-list {
+  display: none;
+}
+
+/* part of speech: faded, on one line, sharing the numbers' left edge */
+.definition [data-sc-code] {
+  display: inline;
+  color: var(--muted);
+  font-size: var(--size-pos);
+  letter-spacing: 0.02em;
+}
+.definition [data-sc-code] + [data-sc-code] {
+  margin-left: 0.4em;
+}
+
+/* remove the outer sense-group list markers (＊ bullets) */
+.definition ul[lang="ja"] {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.2rem 0;
+}
+
+/* sense numbering: the circled ①②③ are added by the card JS as inline
+   list-style-type on each sense-group li; the li padding creates the gap
+   between the number and the definitions. Applies to every sense <ol> —
+   both ul[lang="ja"] > li > ol and the direct <ol> used when a group has
+   multiple part-of-speech tags. */
+.definition ol {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.3rem 0;
+}
+.definition ol > li {
+  padding-left: 0.5em;
+}
+
+/* the senses of a numbered group flow on one line joined by ・; each sense
+   wraps to the next line as a whole unit (a genuinely long sense may wrap
+   inside itself, but a short one never gets split mid-way) */
+.definition ul[data-sc-content="glossary"] {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+.definition ul[data-sc-content="glossary"] li {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.definition ul[data-sc-content="glossary"] li:not(:last-child)::after {
+  content: " ・ ";
+  white-space: pre;
+}
+/* when the next sense wraps to a new line, the trailing ・ of the previous
+   sense is hidden (space is reserved so the layout stays stable); the card JS
+   toggles .no-sep as the screen resizes */
+.definition ul[data-sc-content="glossary"] li.no-sep::after {
+  content: " ・ ";
+  visibility: hidden;
+}
+
+/* usage notes: just the note itself, small + faded (the "Note" label is
+   hidden by the first rule) */
+.definition [data-sc-content="sense-note"] > div:first-child {
+  display: none;
+}
+.definition [data-sc-content="sense-note"] {
+  color: var(--muted);
+  font-style: italic;
+  font-size: var(--size-note);
+  margin: 0.3rem 0;
+}
+
+/* see-also cross-references: the referenced word (with furigana) in a faded
+   highlight color; clicking expands the simple definition */
+.definition details.xref {
+  margin: 0.4rem 0;
+}
+.definition details.xref > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-block;
+  color: var(--xref);
+  font-size: var(--size-xref-summary);
+  opacity: 0.75;
+}
+.definition details.xref > summary::-webkit-details-marker {
+  display: none;
+}
+.definition details.xref > summary::before {
+  content: "▶ ";
+  font-size: 0.7em;
+  opacity: 0.8;
+}
+.definition details.xref[open] > summary::before {
+  content: "▼ ";
+}
+.definition details.xref > summary ruby rt {
+  font-size: 0.6em;
+  color: inherit;
+}
+.definition details.xref .xref-def {
+  color: var(--muted);
+  font-size: var(--size-xref);
+  margin-top: 0.15rem;
+}
+
+.definition li[data-details] {
+  list-style: none;
+}
+
+/* ------- optional extra notes ------- */
+.mining-notes {
+  max-width: min(var(--definition-max-width), 100%);
+  margin: 0 auto;
+  text-align: left;
+  font-family: var(--font-sans);
+  font-size: var(--size-pos);
+  line-height: 1.65;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.kaishi-extra-section + .kaishi-extra-section {
+  margin-top: 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+.kaishi-original-pitch {
+  margin-top: 0.65rem;
+}
+.kaishi-original-pitch > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.kaishi-pitch-original-graph {
+  margin-top: 0.4rem;
+  font-size: var(--size-pitch);
+  line-height: 1.5;
+  color: var(--fg);
+}
+
+/* ------- footer: source (left) + frequency (right) ------- */
+.card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 2rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-sans);
+}
+
+.source {
+  color: var(--muted);
+  font-size: var(--size-footer);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.freq-badge {
+  position: relative;
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: var(--size-freq);
+  color: var(--fg);
+  background: var(--elevated);
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* hover tooltip with the full frequency data (built by the card JS) */
+.freq-tip {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 6px;
+  padding: 8px 12px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
+  z-index: 50;
+  text-align: left;
+  font-size: 0.85rem;
+  color: var(--fg);
+}
+.freq-badge:hover .freq-tip {
+  display: block;
+}
+
+/* ------- mobile ------- */
+@media (max-width: 640px) {
+  :root {
+    --size-word: 3.2rem;
+    --size-word-furi: 1.4rem;
+    --size-word-furi-lh: 1.8rem;
+    --size-front-sentence: var(--size-front-sentence-mobile);
+    --size-back-sentence: var(--size-back-sentence-mobile);
+  }
+
+  .card {
+    padding: 0.75rem 0.75rem;
+  }
+
+  .card-footer {
+    flex-wrap: wrap;
+  }
+}

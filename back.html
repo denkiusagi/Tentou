@@ -1,0 +1,518 @@
+<!-- target word + pitch data, read by the script without template-escape issues -->
+<div class="hidden" id="js_word">{{Word}}</div>
+<div class="hidden" id="js_kana">{{kana:WordReading}}</div>
+<div class="hidden" id="js_wordpitch">{{WordPitch}}</div>
+<div class="hidden" id="js_tags">{{Tags}}</div>
+
+<!-- Hidden native audio holders used by the word/sentence click handlers. -->
+<div class="hidden" aria-hidden="true">
+  <span id="js_audiodict">{{AudioDict}}</span>
+  <span id="js_audiosource">{{AudioSource}}</span>
+</div>
+
+<!-- word with furigana above each kanji (built-in furigana filter), pitch below;
+     this section is scanned by _miningKanjiHover.js so each kanji is hoverable -->
+<div id="kanjiHover">
+  <div class="display-word tappable">{{furigana:WordReading}}</div>
+  <div class="pitch-graph" id="pitch_graph"></div>
+</div>
+
+<hr class="divider" />
+
+{{#Picture}}
+<div class="picture">{{Picture}}</div>
+{{/Picture}}
+
+<!-- original sentence, right under the screenshot; furigana appears on hover -->
+{{#Sentence}}
+<div class="back-sentence highlight-bold sentence tappable">
+  <span class="quote">「</span>{{furigana:Sentence}}<span class="quote">」</span>
+</div>
+{{/Sentence}}
+
+<div class="definition">{{Definition}}</div>
+
+{{#Notes}}
+<br>
+<div class="mining-notes">{{Notes}}</div>
+{{/Notes}}
+
+<!-- footer: source (left) + frequency (right); the source slot is always
+     present so the frequency widget keeps its right position when no source -->
+<footer class="card-footer">
+  <span class="source">{{Source}}</span>
+  {{#Frequency}}<span class="freq-badge">{{Frequency}}</span>{{/Frequency}}
+</footer>
+
+<!-- fullscreen image overlay (click the screenshot to open, click again to close) -->
+<div class="img-modal" id="img_modal">
+  <img src="" alt="" />
+</div>
+
+<script>
+  (function () {
+    function initializeBackCard() {
+    function txt(id) {
+      var el = document.getElementById(id);
+      return el ? el.textContent.trim() : "";
+    }
+
+    var word = txt("js_word");
+    var kana = txt("js_kana").replace(/\[[^\]]*\]/g, "").replace(/\s+/g, "");
+    var wordPitch = txt("js_wordpitch");
+
+    // A compact reading[n] value can override WordReading for the pitch graph.
+    // This lets imported cards with multiple readings graph the first pitch
+    // variant without changing the furigana shown above the word.
+    var pitchReadingMatch = wordPitch.match(/^([\u3041-\u3096ー]+)\[(\d+)\]$/);
+    if (pitchReadingMatch) kana = pitchReadingMatch[1];
+
+    // WordPitch may be [n] or a pitch reading followed by [n], e.g. "おれ[0]".
+    var pitchMatch = wordPitch.match(/\[(\d+)\]/);
+    var pos = pitchMatch ? parseInt(pitchMatch[1], 10) : NaN;
+
+    // pitch graph is displayed in katakana, e.g. オレ
+    function toKatakana(str) {
+      return str.replace(/[\u3041-\u3096]/g, function (c) {
+        return String.fromCharCode(c.charCodeAt(0) + 0x60);
+      });
+    }
+
+    function groupMoras(kana) {
+      var small = ["ャ", "ュ", "ョ", "ゃ", "ゅ", "ょ"];
+      var out = [];
+      for (var i = 0; i < kana.length; i++) {
+        var c = kana[i];
+        var n = i + 1 < kana.length ? kana[i + 1] : "";
+        if (small.indexOf(n) > -1) {
+          out.push(c + n);
+          i++;
+        } else {
+          out.push(c);
+        }
+      }
+      return out;
+    }
+
+    function isOdaka(pos) {
+      return kana.replace(/[ャュョゃゅょ]/g, "").length === pos;
+    }
+
+    function getPitchType(pos) {
+      if (pos === 0) return "heiban";
+      if (pos === 1) return "atamadaka";
+      if (pos > 1) return isOdaka(pos) ? "odaka" : "nakadaka";
+      return "";
+    }
+
+    function getPitchPattern(pos, moras) {
+      var pattern = [];
+      if (pos === 0) {
+        for (var i = 0; i < kana.length; i++) {
+          pattern.push(i < moras[0].length ? "0" : "1");
+        }
+      } else if (pos === 1) {
+        for (var i = 0; i < kana.length; i++) {
+          pattern.push(
+            i < moras[0].length
+              ? moras[0].length === 2 ? (i === 0 ? "1" : "2") : "2"
+              : "0"
+          );
+        }
+      } else if (pos > 1) {
+        if (isOdaka(pos)) {
+          for (var i = 0; i < kana.length; i++) {
+            if (i < moras[0].length) pattern.push("0");
+            else if (i < kana.length - 1) pattern.push("1");
+            else pattern.push("2");
+          }
+        } else {
+          var afterDrop = false;
+          for (var i = 0; i < moras.length; i++) {
+            if (i === 0) {
+              for (var j = 0; j < moras[0].length; j++) pattern.push("0");
+            } else if (i + 1 === pos) {
+              if (moras[i].length === 2) pattern.push("1", "2");
+              else pattern.push("2");
+              afterDrop = true;
+            } else if (afterDrop) {
+              for (var j = 0; j < moras[i].length; j++) pattern.push("0");
+            } else {
+              for (var j = 0; j < moras[i].length; j++) pattern.push("1");
+            }
+          }
+        }
+      }
+      return pattern;
+    }
+
+    if (!isNaN(pos) && kana !== "") {
+      var moras = groupMoras(kana);
+      var type = getPitchType(pos);
+
+      var graph = document.getElementById("pitch_graph");
+      if (graph) {
+        var pattern = getPitchPattern(pos, moras);
+        var displayKana = toKatakana(kana);
+        var item = document.createElement("span");
+        item.className = "pitch-item";
+        for (var i = 0; i < kana.length; i++) {
+          var p = pattern[i];
+          var cls =
+            p === "0" ? "pitch-low" : p === "1" ? "pitch-high" : "pitch-to-drop";
+          var span = document.createElement("span");
+          span.className = cls;
+          var charSpan = document.createElement("span");
+          charSpan.className = "pitch-char";
+          charSpan.textContent = displayKana[i];
+          var lineSpan = document.createElement("span");
+          lineSpan.className = "pitch-line";
+          span.appendChild(charSpan);
+          span.appendChild(lineSpan);
+          item.appendChild(span);
+        }
+        graph.innerHTML = "";
+        graph.appendChild(item);
+        if (type) graph.classList.add(type);
+      }
+    } else if (wordPitch !== "") {
+      var graph = document.getElementById("pitch_graph");
+      if (graph) graph.textContent = wordPitch;
+    }
+
+    // fallback: if the source didn't wrap the target word in <b>, find it manually.
+    // Sentences already carrying furigana are highlighted without flattening so
+    // the <ruby> markup (and the hover furigana) is preserved. If the exact word
+    // isn't found (e.g. it's inflected in the sentence), shorter stems are tried
+    // by stripping trailing kana (泣く -> 泣, 見つける -> 見つけ).
+    function findMatch(text, word) {
+      var list = [word];
+      var stem = word;
+      while (stem.length > 1) {
+        var last = stem.charAt(stem.length - 1);
+        if (/[\u3041-\u3096]/.test(last)) {
+          stem = stem.slice(0, -1);
+          list.push(stem);
+        } else {
+          break;
+        }
+      }
+      for (var i = 0; i < list.length; i++) {
+        var idx = text.indexOf(list[i]);
+        if (idx > -1) return { index: idx, length: list[i].length };
+      }
+      return null;
+    }
+
+    if (word && !document.querySelector(".sentence b")) {
+      document.querySelectorAll(".sentence").forEach(function (s) {
+        if (!s.querySelector("ruby")) {
+          var text = s.textContent.replace(/\[[^\]]*\]/g, "");
+          var m = findMatch(text, word);
+          if (m) {
+            s.innerHTML = "";
+            s.appendChild(document.createTextNode(text.slice(0, m.index)));
+            var b = document.createElement("b");
+            b.textContent = text.slice(m.index, m.index + m.length);
+            s.appendChild(b);
+            s.appendChild(
+              document.createTextNode(text.slice(m.index + m.length))
+            );
+          }
+          return;
+        }
+
+        // --- ruby-preserving highlight ---
+        // collect leaf text nodes, skipping ruby rt (readings), so the search
+        // text matches the visible kanji exactly
+        var leaves = [];
+        (function collect(el) {
+          if (el.nodeType === Node.TEXT_NODE) {
+            leaves.push(el);
+            return;
+          }
+          if (el.nodeType !== Node.ELEMENT_NODE) return;
+          if (el.tagName === "RUBY") {
+            var rb = el.querySelector("rb");
+            if (rb) collect(rb);
+            return;
+          }
+          for (var i = 0; i < el.childNodes.length; i++) collect(el.childNodes[i]);
+        })(s);
+
+        var text = "";
+        for (var i = 0; i < leaves.length; i++) text += leaves[i].textContent;
+        var m = findMatch(text, word);
+        if (!m) return;
+        var idx = m.index;
+        var end = m.index + m.length;
+
+        // locate the leaves covered by [idx, end)
+        var startLeaf = null, startOff = 0, endLeaf = null, endOff = 0, acc = 0;
+        for (var i = 0; i < leaves.length; i++) {
+          var len = leaves[i].textContent.length;
+          if (startLeaf === null && acc + len > idx) {
+            startLeaf = leaves[i];
+            startOff = idx - acc;
+          }
+          if (acc + len >= end) {
+            endLeaf = leaves[i];
+            endOff = end - acc;
+            break;
+          }
+          acc += len;
+        }
+        if (!startLeaf || !endLeaf) return;
+
+        if (startLeaf === endLeaf) {
+          var single = document.createElement("b");
+          var after = startLeaf.splitText(startOff);
+          var mid = after.splitText(endOff - startOff);
+          after.parentNode.replaceChild(single, after);
+          single.appendChild(after);
+        } else {
+          var wrap = document.createElement("b");
+          var startAfter = startLeaf.splitText(startOff);
+          startLeaf.parentNode.replaceChild(wrap, startAfter);
+          wrap.appendChild(startAfter);
+          var j = leaves.indexOf(startLeaf) + 1;
+          while (j < leaves.length && leaves[j] !== endLeaf) {
+            wrap.appendChild(leaves[j]);
+            j++;
+          }
+          endLeaf.splitText(endOff);
+          wrap.appendChild(endLeaf);
+        }
+      });
+    }
+
+    // tidy the definition for this card (works on the raw Jitendex output too,
+    // so existing notes render the same as new ones):
+    //  - strip inline styles (pills/boxes/colors)
+    //  - circled numbers on the sense groups
+    //  - "See also" cross-references become clickable <details> dropdowns
+    function tidyDefinition() {
+      var def = document.querySelector(".definition");
+      if (!def) return;
+
+      def.querySelectorAll("[style]").forEach(function (el) {
+        el.removeAttribute("style");
+      });
+
+      var circled = [
+        "①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩",
+        "⑪", "⑫", "⑬", "⑭", "⑮", "⑯", "⑰", "⑱", "⑲", "⑳",
+      ];
+      // number continuously across all sense groups (like Yomitan), so a new
+      // part-of-speech block continues ④⑤⑥ instead of restarting at ①.
+      // Matches every sense <ol> in the definition — both the
+      // ul[lang='ja'] > li > ol structure and the direct <ol> used when a
+      // group carries multiple part-of-speech tags. The outer entry wrapper
+      // <ol> of the non-list format (whose li carries data-details) is skipped.
+      var num = 0;
+      def.querySelectorAll("ol").forEach(function (ol) {
+        var lis = Array.prototype.filter.call(ol.children, function (li) {
+          return li.tagName === "LI" && !li.hasAttribute("data-details");
+        });
+        if (!lis.length) return;
+        ol.style.listStyle = "none";
+        for (var i = 0; i < lis.length; i++) {
+          if (num < circled.length) {
+            lis[i].style.listStyleType = '"' + circled[num] + '"';
+            num++;
+          }
+        }
+      });
+
+      var xrefs = def.querySelectorAll("[data-sc-content='xref']");
+      Array.prototype.forEach.call(xrefs, function (xr) {
+        var link = xr.querySelector("a");
+        var gloss = xr.querySelector("[data-sc-content='xref-glossary']");
+        var details = document.createElement("details");
+        details.className = "xref";
+        var summary = document.createElement("summary");
+        if (link) {
+          if (link.firstChild) summary.appendChild(link.firstChild);
+          link.remove();
+        }
+        details.appendChild(summary);
+        var defDiv = document.createElement("div");
+        defDiv.className = "xref-def";
+        if (gloss) {
+          if (gloss.firstChild) defDiv.appendChild(gloss.firstChild);
+          gloss.remove();
+        }
+        details.appendChild(defDiv);
+        xr.replaceWith(details);
+      });
+    }
+
+    // when a sense wraps to the next line, hide the previous sense's trailing ・
+    function fixSenseSeparators() {
+      var def = document.querySelector(".definition");
+      if (!def) return;
+      def.querySelectorAll("ul[data-sc-content='glossary']").forEach(function (ul) {
+        var lis = ul.children;
+        for (var i = 0; i < lis.length - 1; i++) {
+          var curTop = Math.round(lis[i].getBoundingClientRect().top);
+          var nextTop = Math.round(lis[i + 1].getBoundingClientRect().top);
+          lis[i].classList.toggle("no-sep", curTop !== nextTop);
+        }
+      });
+    }
+    tidyDefinition();
+    fixSenseSeparators();
+    window.addEventListener("resize", fixSenseSeparators);
+
+    // clicking the word plays the dictionary audio; clicking the sentence plays
+    // the source audio. Each only becomes clickable if its audio is present
+    // (Anki turns the [sound:] markers into native replay buttons).
+    function playFrom(id) {
+      var holder = document.getElementById(id);
+      if (!holder) return;
+      var btn = holder.querySelector(".replay-button, .replaybutton, .soundLink");
+      if (btn) btn.click();
+    }
+    function makeClickable(selector, id) {
+      var el = document.querySelector(selector);
+      var holder = document.getElementById(id);
+      if (!el || !holder || !holder.querySelector(".replay-button, .replaybutton, .soundLink")) return;
+      el.classList.add("clickable");
+      el.addEventListener("click", function () {
+        playFrom(id);
+      });
+    }
+
+    // desktop: click plays audio (word + sentence), sentence furigana on hover.
+    // mobile: the sentence's single tap toggles furigana and a double tap plays
+    // audio; the word's single tap opens the kanji popup and double tap plays
+    // audio (handled in _miningKanjiHover.js).
+    var userAgent = navigator.userAgent || "";
+    var isTouch = /Android|iPhone|iPad|iPod/i.test(userAgent) ||
+      (/Macintosh/i.test(userAgent) && navigator.maxTouchPoints > 1);
+    if (isTouch) {
+      var bs = document.querySelector(".back-sentence");
+      if (bs) {
+        bs.classList.add("clickable");
+        bs.classList.add("tappable");
+        var lastTap = 0;
+        var bsTimer = null;
+        var doubleTapDelay = 350;
+        bs.addEventListener(
+          "touchend",
+          function (event) {
+            event.stopPropagation();
+            var now = Date.now();
+            if (bsTimer) {
+              clearTimeout(bsTimer);
+              bsTimer = null;
+            }
+            if (now - lastTap < doubleTapDelay) {
+              lastTap = 0;
+              playFrom("js_audiosource");
+              return;
+            }
+            lastTap = now;
+            bsTimer = setTimeout(function () {
+              bsTimer = null;
+              lastTap = 0;
+              bs.classList.toggle("furi-on");
+            }, doubleTapDelay);
+          },
+          { passive: true }
+        );
+      }
+    } else {
+      makeClickable(".display-word", "js_audiodict");
+      makeClickable(".back-sentence", "js_audiosource");
+    }
+
+    // clicking the screenshot opens a fullscreen overlay; clicking it closes it
+    var pic = document.querySelector(".picture img");
+    var modal = document.getElementById("img_modal");
+    if (pic && modal) {
+      pic.classList.add("clickable");
+      pic.addEventListener("click", function () {
+        modal.querySelector("img").src = pic.getAttribute("src");
+        modal.classList.add("open");
+      });
+      modal.addEventListener("click", function () {
+        modal.classList.remove("open");
+      });
+    }
+
+    // frequency widget: show just the top rank number; hovering reveals the
+    // full entries (dictionary name + value) in a tooltip
+    function initFrequency() {
+      var badge = document.querySelector(".freq-badge");
+      if (!badge) return;
+      var lis = badge.querySelectorAll("li");
+      var entries = [];
+      if (lis.length) {
+        for (var i = 0; i < lis.length; i++) entries.push(lis[i].textContent.trim());
+      } else {
+        var t = badge.textContent.trim();
+        if (t) entries.push(t);
+      }
+      if (!entries.length) return;
+
+      var top = "";
+      for (var i = 0; i < entries.length; i++) {
+        var m = entries[i].match(/:[\s㋕]*(\d+)\s*$/) || entries[i].match(/^\s*(\d+)/);
+        if (m) { top = m[1]; break; }
+      }
+      if (!top) return;
+
+      var tip = document.createElement("div");
+      tip.className = "freq-tip";
+      for (var i = 0; i < entries.length; i++) {
+        if (i > 0) tip.appendChild(document.createElement("br"));
+        tip.appendChild(document.createTextNode(entries[i]));
+      }
+      badge.textContent = "";
+      badge.appendChild(document.createTextNode(top));
+      badge.appendChild(tip);
+    }
+    initFrequency();
+
+    // asbplayer notes (tag "asb") send the full media/subtitle string as the
+    // source, e.g. "Show - S01E02 - (Bluray...).mkv - Japanese Subtitles -
+    // Default - ASS.srt (00h05m32.7s)". Rules, in order:
+    //   1. a custom "-(break)" marker cuts the source there (movies),
+    //   2. otherwise cut after the season/episode marker "S01E02" / "S1 E01",
+    //      normalizing "S1 E01" to "S01E01".
+    // Notes without the asb tag keep their source untouched.
+    var src = document.querySelector(".source");
+    var hasAsb = txt("js_tags").split(/\s+/).indexOf("asb") > -1;
+    if (src && hasAsb) {
+      var srcText = src.textContent.trim();
+
+      var breakIdx = srcText.search(/\s*-\(break\)\s*/i);
+      if (breakIdx > -1) {
+        srcText = srcText.slice(0, breakIdx).trim();
+      } else {
+        var seMatch = srcText.match(/^(.*?\bS\s*\d{1,2}\s*E\s*\d{1,2}\b)/i);
+        if (seMatch) {
+          srcText = seMatch[1].trim().replace(
+            /\bS\s*(\d{1,2})\s*E\s*(\d{1,2})\b/i,
+            function (_, s, e) {
+              return "S" + ("0" + s).slice(-2) + "E" + ("0" + e).slice(-2);
+            }
+          );
+        }
+      }
+      src.textContent = srcText;
+    }
+
+    }
+
+    if (typeof onUpdateHook !== "undefined" && onUpdateHook && typeof onUpdateHook.push === "function") {
+      onUpdateHook.push(initializeBackCard);
+    } else {
+      initializeBackCard();
+    }
+  })();
+</script>
+
+<!-- kanji hover tooltips (fetches kanjiapi.dev asynchronously) -->
+<script type="text/javascript" src="_miningKanjiHover.js"></script>

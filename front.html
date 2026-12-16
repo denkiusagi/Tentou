@@ -1,0 +1,66 @@
+<!-- target word, read by the script without template-escape issues -->
+<div class="hidden" id="js_word">{{Word}}</div>
+
+<input type="checkbox" class="hybrid-toggle" id="hybrid_toggle" />
+<label for="hybrid_toggle" class="hybrid">
+  <!-- same furigana structure as the back but with the reading hidden, so the
+       kanji stays in the exact same screen position on flip -->
+  <span class="hybrid-word">{{furigana:WordReading}}</span>
+  <!-- clicking the word reveals the divider + sentence below it (word stays
+       visible); the divider matches the back's .divider -->
+  <hr class="divider hybrid-divider" />
+  <span class="hybrid-sentence highlight-bold sentence">
+    {{#Sentence}}<span class="quote">「</span>{{kanji:Sentence}}<span class="quote">」</span>{{/Sentence}}
+  </span>
+</label>
+
+<script>
+  (function () {
+    function txt(id) {
+      var el = document.getElementById(id);
+      return el ? el.textContent.trim() : "";
+    }
+
+    var word = txt("js_word");
+
+    // if the source didn't wrap the target word in <b>, find it manually
+    // (strip furigana [read] markup before matching). If the exact word isn't
+    // found (e.g. it's inflected in the sentence), shorter stems are tried by
+    // stripping trailing kana (泣く -> 泣, 見つける -> 見つけ).
+    function findMatch(text, word) {
+      var list = [word];
+      var stem = word;
+      while (stem.length > 1) {
+        var last = stem.charAt(stem.length - 1);
+        if (/[\u3041-\u3096]/.test(last)) {
+          stem = stem.slice(0, -1);
+          list.push(stem);
+        } else {
+          break;
+        }
+      }
+      for (var i = 0; i < list.length; i++) {
+        var idx = text.indexOf(list[i]);
+        if (idx > -1) return { index: idx, length: list[i].length };
+      }
+      return null;
+    }
+
+    if (word && !document.querySelector(".sentence b")) {
+      document.querySelectorAll(".sentence").forEach(function (s) {
+        var text = s.textContent.replace(/\[[^\]]*\]/g, "");
+        var m = findMatch(text, word);
+        if (m) {
+          s.innerHTML = "";
+          s.appendChild(document.createTextNode(text.slice(0, m.index)));
+          var b = document.createElement("b");
+          b.textContent = text.slice(m.index, m.index + m.length);
+          s.appendChild(b);
+          s.appendChild(
+            document.createTextNode(text.slice(m.index + m.length))
+          );
+        }
+      });
+    }
+  })();
+</script>
