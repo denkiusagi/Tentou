@@ -26,7 +26,7 @@ An Anki note type for Japanese sentence mining with **asbplayer**,
 
 ## Install
 
-1. Download the latest **`.apkg`** [**here**](https://github.com/denkiusagi/Tentou/Releases)].
+1. Download the latest **`.apkg`** [**here**](https://github.com/denkiusagi/Tentou-Anki-Template/releases)].
 2. Import it into Anki:
    - **Anki Desktop:** File → Import
    - **AnkiDroid / AnkiMobile:** open the downloaded `.apkg`
