@@ -391,7 +391,7 @@ body {
 }
 
 /* The Definition field is expected to be the glossary output from
-   yomitan/jp-mining-glossary.handlebars: inline styles stripped, semantic
+   glossary-stripped.handlebars: inline styles stripped, semantic
    data-sc-* hooks kept. The card's JS (back.html tidyDefinition) additionally
    turns "see also" cross-references into <details class="xref"> and adds the
    circled sense numbers, so existing rich-format notes render the same way.

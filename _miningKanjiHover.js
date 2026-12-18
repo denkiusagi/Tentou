@@ -1,8 +1,8 @@
-// Kanji hover for mining_template (API version, no cache).
-// Scans #kanjiHover, wraps each kanji in a hover target, fetches its data
-// asynchronously from kanjiapi.dev, and shows a centered dark tooltip styled
-// like the Example 3 overlay. Card renders instantly; nothing blocks on the
-// network.
+// Kanji hover for Tentou (local dataset + API fallback).
+// Scans #kanjiHover, wraps each kanji in a hover target, lazily loads the
+// bundled _kanjiData.js on first hover/tap, and shows a centered dark tooltip
+// styled like the Example 3 overlay. Kanji missing from the local dataset fall
+// back to kanjiapi.dev. Card renders instantly; nothing blocks on load.
 (function () {
   function initializeKanjiHover() {
   var ROOT = document.getElementById("kanjiHover");
@@ -63,7 +63,6 @@
 
   // wrap each kanji in a hover target; readings (<rt>) stay untouched so the
   // word keeps its furigana and the front/back positions stay identical
-  var unique = [];
   function wrapText(node) {
     var parent = node.parentNode;
     if (parent && parent.tagName === "RT") return;
@@ -73,7 +72,6 @@
     for (i = 0; i < text.length; i++) {
       var c = text[i];
       if (isKanji(c)) {
-        if (unique.indexOf(c) === -1) unique.push(c);
         if (!frag) {
           frag = document.createDocumentFragment();
           if (i > 0) frag.appendChild(document.createTextNode(text.slice(0, i)));
@@ -106,6 +104,48 @@
   var data = {}; // char -> tooltip HTML
   var pending = {}; // char -> in-flight promise
 
+  // The local dataset is referenced from the template (data-kanji-src) so Anki
+  // includes it when sharing a deck, but only loaded on first hover/tap.
+  var dataSrc = ROOT.getAttribute("data-kanji-src") || "_kanjiData.js";
+
+  function loadKanjiData() {
+    if (window.KANJI_DATA) return Promise.resolve(window.KANJI_DATA);
+    if (window.__kanjiHoverDataPromise) return window.__kanjiHoverDataPromise;
+    window.__kanjiHoverDataPromise = new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.src = dataSrc;
+      script.async = true;
+      script.onload = function () {
+        if (window.KANJI_DATA) resolve(window.KANJI_DATA);
+        else reject(new Error("Kanji data missing"));
+      };
+      script.onerror = function () {
+        reject(new Error("Failed to load " + dataSrc));
+      };
+      document.head.appendChild(script);
+    }).catch(function () {
+      window.__kanjiHoverDataPromise = null;
+      return null;
+    });
+    return window.__kanjiHoverDataPromise;
+  }
+
+  function compactKanji(char, entry) {
+    return {
+      kanji: char,
+      meanings: entry.m || [],
+      kun_readings: entry.k || [],
+      on_readings: entry.o || [],
+    };
+  }
+
+  function localData(char) {
+    if (!data[char] && window.KANJI_DATA && window.KANJI_DATA[char]) {
+      data[char] = buildString(compactKanji(char, window.KANJI_DATA[char]));
+    }
+    return data[char];
+  }
+
   function buildString(k) {
     var s = '<span class="kh-label">Kanji:</span> ' + k.kanji + "<br>";
     s += '<span class="kh-label">Meaning:</span> ' + (k.meanings || []).join(", ");
@@ -122,13 +162,22 @@
   }
 
   function fetchKanji(char) {
+    if (data[char] || localData(char)) return Promise.resolve();
     if (pending[char]) return pending[char];
-    var p = fetch("https://kanjiapi.dev/v1/kanji/" + char)
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (item) {
-        data[char] = buildString(item);
+    var p = loadKanjiData()
+      .then(function (dataset) {
+        if (dataset && dataset[char]) {
+          data[char] = buildString(compactKanji(char, dataset[char]));
+          return;
+        }
+        return fetch("https://kanjiapi.dev/v1/kanji/" + encodeURIComponent(char))
+          .then(function (r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+          })
+          .then(function (item) {
+            data[char] = buildString(item);
+          });
       })
       .catch(function () {
         delete pending[char];
@@ -138,6 +187,7 @@
   }
 
   function showTip(char) {
+    if (!data[char]) return;
     tip.innerHTML = data[char];
     tip.style.display = "block";
   }
@@ -208,7 +258,7 @@
         lastTap = now;
         if (!target) return;
         openChar = ch;
-        if (data[ch]) {
+        if (data[ch] || localData(ch)) {
           showTip(ch);
         } else {
           showLoading(ch);
@@ -238,7 +288,7 @@
       el.addEventListener("mouseenter", function () {
         currentChar = el.textContent;
         var ch = currentChar;
-        if (data[ch]) {
+        if (data[ch] || localData(ch)) {
           showTip(ch);
           return;
         }
@@ -256,8 +306,6 @@
     });
   }
 
-  // kick off all requests in the background so hovering is instant
-  for (var i = 0; i < unique.length; i++) fetchKanji(unique[i]);
   }
 
   if (typeof onUpdateHook !== "undefined" && onUpdateHook && typeof onUpdateHook.push === "function") {

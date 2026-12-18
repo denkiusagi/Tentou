@@ -1,0 +1,29 @@
+{{~#*inline "glossary-stripped"~}}
+    <div class="yomitan-glossary">
+    {{~#if (op "===" definition.type "term")~}}
+        {{~#unless (op "&&" selectedDictionary (op "!=" selectedDictionary definition.dictionary))~}}
+            {{~#regexReplace ' style="[^"]*"' '' 'gi'~}}
+            {{~#regexReplace " style='[^']*'" '' 'gi'~}}
+                {{~#each definition.glossary}}{{formatGlossary definition.dictionary .}}{{/each~}}
+            {{~/regexReplace~}}
+            {{~/regexReplace~}}
+        {{~/unless~}}
+    {{~else if (op "||" (op "===" definition.type "termGrouped") (op "===" definition.type "termMerged"))~}}
+        {{~#each definition.definitions~}}
+            {{~#unless (op "&&" ../selectedDictionary (op "!=" ../selectedDictionary dictionary))~}}
+                {{~#regexReplace ' style="[^"]*"' '' 'gi'~}}
+                {{~#regexReplace " style='[^']*'" '' 'gi'~}}
+                    {{~#each glossary}}{{formatGlossary ../dictionary .}}{{/each~}}
+                {{~/regexReplace~}}
+                {{~/regexReplace~}}
+            {{~/unless~}}
+        {{~/each~}}
+    {{~else if (op "===" definition.type "kanji")~}}
+        {{~#if (op ">" definition.glossary.length 1)~}}
+            <ol>{{#each definition.glossary}}<li>{{.}}</li>{{/each}}</ol>
+        {{~else~}}
+            {{~#each definition.glossary~}}{{.}}{{~/each~}}
+        {{~/if~}}
+    {{~/if~}}
+    </div>
+{{~/inline~}}

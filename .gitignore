@@ -1,9 +1,6 @@
 # Local reference material (example note types, AnkiConnect dumps)
 /reference/
 
-# Local helper scripts
-/scripts/
-
 # Anki backups and collection snapshots (large, personal)
 backups/
 *.apkg

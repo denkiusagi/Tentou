@@ -11,8 +11,10 @@
 </div>
 
 <!-- word with furigana above each kanji (built-in furigana filter), pitch below;
-     this section is scanned by _miningKanjiHover.js so each kanji is hoverable -->
-<div id="kanjiHover">
+     this section is scanned by _miningKanjiHover.js so each kanji is hoverable.
+     data-kanji-src references the locally bundled dataset so Anki includes it
+     in deck exports; the script loads it lazily on first hover/tap. -->
+<div id="kanjiHover" data-kanji-src="_kanjiData.js">
   <div class="display-word tappable">{{furigana:WordReading}}</div>
   <div class="pitch-graph" id="pitch_graph"></div>
 </div>
@@ -514,5 +516,5 @@
   })();
 </script>
 
-<!-- kanji hover tooltips (fetches kanjiapi.dev asynchronously) -->
+<!-- kanji hover tooltips (local _kanjiData.js, kanjiapi.dev fallback) -->
 <script type="text/javascript" src="_miningKanjiHover.js"></script>
